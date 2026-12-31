@@ -6,6 +6,32 @@ import (
 	"testing"
 )
 
+func TestGroupHeadingsEscapeDataWithoutChangingNesting(t *testing.T) {
+	groupsMutex.Lock()
+	previous := groups
+	groups = nil
+	groupsMutex.Unlock()
+	t.Cleanup(func() {
+		groupsMutex.Lock()
+		groups = previous
+		groupsMutex.Unlock()
+	})
+	output := captureOutput(func() {
+		outer := OpenGroup("progress 50%; literal %s\r\nnext")
+		inner := OpenGroup("inner")
+		outer.Close()
+		inner.Close()
+	})
+	want := "##[group]progress 50%AZP25; literal %AZP25s%0D%0Anext\n" +
+		"##[group]inner\n##[endgroup]\n##[endgroup]\n"
+	if output != want {
+		t.Fatalf("got %q, want %q", output, want)
+	}
+	if len(groups) != 0 {
+		t.Fatal("closing the outer group must remove both groups")
+	}
+}
+
 func TestOpenGroup(t *testing.T) {
 	// Reset groups stack
 	groups = make([]*Group, 0)

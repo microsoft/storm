@@ -2,8 +2,54 @@ package devops
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func TestPublishArtifactLeavesSourceAvailable(t *testing.T) {
+	source := filepath.Join(t.TempDir(), "50%-source.log")
+	payload := []byte("original artifact\r\n")
+	if err := os.WriteFile(source, payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	output := captureOutput(func() {
+		if err := PublishArtifact("", "report", source); err != nil {
+			t.Fatal(err)
+		}
+	})
+	want := "##vso[artifact.upload artifactname=report]" + strings.ReplaceAll(source, "%", "%AZP25") + "\n"
+	if output != want {
+		t.Fatalf("got %q, want %q", output, want)
+	}
+	if data, err := os.ReadFile(source); err != nil || string(data) != string(payload) {
+		t.Fatalf("upload emitter changed its source: %q, %v", data, err)
+	}
+}
+
+func TestPublishArtifactEscapesPropertiesAndPath(t *testing.T) {
+	for _, folder := range []string{"", "/reports;]50%\r\nnested"} {
+		t.Run(folder, func(t *testing.T) {
+			output := captureOutput(func() {
+				if err := PublishArtifact(folder, "report;]50%\r\nname", "/tmp/report;]50%\r\nfile.log"); err != nil {
+					t.Fatal(err)
+				}
+			})
+			properties := "artifactname=report%3B%5D50%AZP25%0D%0Aname"
+			if folder != "" {
+				properties = "containerfolder=reports%3B%5D50%AZP25%0D%0Anested;" + properties
+			}
+			want := "##vso[artifact.upload " + properties + "]/tmp/report;]50%AZP25%0D%0Afile.log\n"
+			if output != want {
+				t.Fatalf("got %q, want %q", output, want)
+			}
+			if strings.Count(output, "\n") != 1 {
+				t.Fatalf("upload must be one output record: %q", output)
+			}
+		})
+	}
+}
 
 // captureOutput captures output written to realStdOut during test execution
 func captureOutput(f func()) string {

@@ -1,7 +1,6 @@
 package suite
 
 import (
-	"fmt"
 	"os"
 
 	"github.com/microsoft/storm/internal/devops"
@@ -15,7 +14,7 @@ func (s *StormSuite) reportExitStatus(err error) {
 	}
 
 	if s.azureDevops {
-		devops.LogError(fmt.Sprintf("Suite '%s' run failed: %s", s.name, err))
+		devops.LogError("Suite '%s' run failed: %s", s.name, err)
 	}
 
 	s.Log.WithError(err).Fatalf("Suite '%s' failed", s.name)
