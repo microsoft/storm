@@ -52,6 +52,17 @@ func TestSetVariableEscapes(t *testing.T) {
 	}
 }
 
+func TestSetVariablePreservesLiteralMessageCharacters(t *testing.T) {
+	var output bytes.Buffer
+	if err := SetVariable(&output, "RESULT", "50% literal %s;] %0A\r\nnext", false); err != nil {
+		t.Fatal(err)
+	}
+	want := "##vso[task.setvariable variable=RESULT]50%AZP25 literal %AZP25s;] %AZP250A%0D%0Anext\n"
+	if output.String() != want {
+		t.Fatalf("got %q, want %q", output.String(), want)
+	}
+}
+
 func TestSetVariableRejectsBadName(t *testing.T) {
 	if err := SetVariable(&bytes.Buffer{}, "a;b", "v", false); err == nil {
 		t.Error("accepted a name that could inject properties")

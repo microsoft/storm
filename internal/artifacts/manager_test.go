@@ -2,8 +2,10 @@ package artifacts
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -12,6 +14,83 @@ import (
 	"github.com/microsoft/storm/pkg/storm/core"
 	"github.com/sirupsen/logrus"
 )
+
+func TestPublishLogFileRejectsInvalidDestinationsWithoutWrites(t *testing.T) {
+	for _, invalid := range []string{"", "../outside.log", "nested/../../outside.log", "/outside.log", "nested//log.txt"} {
+		for _, field := range []string{"name", "testcase"} {
+			t.Run(field+"/"+invalid, func(t *testing.T) {
+				root := t.TempDir()
+				logDir := filepath.Join(root, "logs")
+				manager, err := NewArtifactManager(&fakeSuiteContext{}, &logDir, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				source := filepath.Join(root, "source.log")
+				if err := os.WriteFile(source, []byte("original log"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				name, testcase := "log.txt", "case"
+				if field == "name" {
+					name = invalid
+					if filepath.IsAbs(name) {
+						name = filepath.Join(root, "absolute.log")
+					}
+				} else {
+					testcase = invalid
+					if filepath.IsAbs(testcase) {
+						testcase = filepath.Join(root, "absolute-case")
+					}
+				}
+				if err := manager.publishLogFile(&fakeTestCase{name: testcase}, name, source); err == nil {
+					t.Fatal("invalid log destination was accepted")
+				}
+				var entries []string
+				if err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+					if err != nil {
+						return err
+					}
+					relative, err := filepath.Rel(root, path)
+					if err != nil {
+						return err
+					}
+					entries = append(entries, relative)
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+				want := []string{".", "logs", "source.log"}
+				if !reflect.DeepEqual(entries, want) {
+					t.Fatalf("invalid destination changed the log tree: got %v, want %v", entries, want)
+				}
+				if data, err := os.ReadFile(source); err != nil || string(data) != "original log" {
+					t.Fatalf("source log changed: %q, %v", data, err)
+				}
+			})
+		}
+	}
+}
+
+func TestPublishLogFilePreservesSourceAndNestedName(t *testing.T) {
+	root := t.TempDir()
+	logDir := filepath.Join(root, "logs")
+	manager, err := NewArtifactManager(&fakeSuiteContext{}, &logDir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(root, "source.log")
+	payload := []byte("progress 50%\r\nnext line\n")
+	if err := os.WriteFile(source, payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.publishLogFile(&fakeTestCase{name: "case"}, "nested/log.txt", source); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{source, filepath.Join(logDir, "case", "nested", "log.txt")} {
+		if data, err := os.ReadFile(path); err != nil || string(data) != string(payload) {
+			t.Fatalf("log data at %s: %q, %v", path, data, err)
+		}
+	}
+}
 
 type fakeSuiteContext struct {
 	name        string

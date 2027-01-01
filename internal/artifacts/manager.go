@@ -76,6 +76,16 @@ func (b *ArtifactManager) publishLogFile(testcase core.TestCase, name string, so
 		return nil
 	}
 
+	if name == "" {
+		return fmt.Errorf("log destination cannot be empty")
+	}
+	if !fs.ValidPath(name) || !filepath.IsLocal(filepath.FromSlash(name)) {
+		return fmt.Errorf("log destination '%s' is not a valid path", name)
+	}
+	if !fs.ValidPath(testcase.Name()) || !filepath.IsLocal(filepath.FromSlash(testcase.Name())) {
+		return fmt.Errorf("log test case directory '%s' is not a valid path", testcase.Name())
+	}
+
 	source, err := filepath.Abs(source)
 	if err != nil {
 		return fmt.Errorf("failed to get absolute path for %s: %w", source, err)

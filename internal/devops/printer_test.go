@@ -2,8 +2,47 @@ package devops
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 )
+
+func TestLogIssuesEscapeMessageData(t *testing.T) {
+	for _, kind := range []string{"error", "warning"} {
+		for _, message := range []string{
+			"ordinary text",
+			"progress 50%; literal %s and %!; encoded %0A and %AZP25",
+			"first\r\nsecond\nthird\rfourth",
+		} {
+			t.Run(kind+"/"+message, func(t *testing.T) {
+				emit := LogError
+				if kind == "warning" {
+					emit = LogWarning
+				}
+				output := captureOutput(func() { emit(message) })
+				data := strings.NewReplacer("%", "%AZP25", "\r", "%0D", "\n", "%0A").Replace(message)
+				want := "##vso[task.logissue type=" + kind + "]" + data + "\n"
+				if output != want {
+					t.Fatalf("got %q, want %q", output, want)
+				}
+				if strings.Count(output, "\n") != 1 {
+					t.Fatalf("issue must be one output record: %q", output)
+				}
+			})
+		}
+	}
+}
+
+func TestLogIssuesEscapeAfterFormatting(t *testing.T) {
+	output := captureOutput(func() {
+		LogError("progress %d%%: %s", 50, "first\r\nsecond;]")
+		LogWarning("note: %s", "literal %s")
+	})
+	want := "##vso[task.logissue type=error]progress 50%AZP25: first%0D%0Asecond;]\n" +
+		"##vso[task.logissue type=warning]note: literal %AZP25s\n"
+	if output != want {
+		t.Fatalf("got %q, want %q", output, want)
+	}
+}
 
 func TestLogError(t *testing.T) {
 	// Save the original realStdOut
@@ -101,7 +140,7 @@ func TestLogWarning_MultipleArgs(t *testing.T) {
 
 	LogWarning("memory usage at %d%% for process %s (PID: %d)", 85, "myapp", 1234)
 
-	expected := "##vso[task.logissue type=warning]memory usage at 85% for process myapp (PID: 1234)\n"
+	expected := "##vso[task.logissue type=warning]memory usage at 85%AZP25 for process myapp (PID: 1234)\n"
 	if buf.String() != expected {
 		t.Errorf("expected output '%s', got '%s'", expected, buf.String())
 	}

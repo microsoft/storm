@@ -6,6 +6,53 @@ import (
 	"testing"
 )
 
+func TestGroupHeadingsPreserveTextWithoutChangingNesting(t *testing.T) {
+	groupsMutex.Lock()
+	previous := groups
+	groups = nil
+	groupsMutex.Unlock()
+	t.Cleanup(func() {
+		groupsMutex.Lock()
+		groups = previous
+		groupsMutex.Unlock()
+	})
+	output := captureOutput(func() {
+		outer := OpenGroup("progress 50%; literal %s\r\nnext")
+		inner := OpenGroup("inner")
+		outer.Close()
+		inner.Close()
+	})
+	want := "##[group]progress 50%; literal %s next\n" +
+		"##[group]inner\n##[endgroup]\n##[endgroup]\n"
+	if output != want {
+		t.Fatalf("got %q, want %q", output, want)
+	}
+	if len(groups) != 0 {
+		t.Fatal("closing the outer group must remove both groups")
+	}
+}
+
+func TestGroupHeadingsKeepMarkerTextLiteral(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		want string
+	}{
+		{"first\r\nsecond\nthird\rfourth", "first second third fourth"},
+		{"50%;] literal %0A and %AZP25", "50%;] literal %0A and %AZP25"},
+		{"literal ##vso[example] and ##[example]", "literal ##vso [example] and ## [example]"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			output := captureOutput(func() {
+				group := OpenGroup(tt.name)
+				group.Close()
+			})
+			if want := "##[group]" + tt.want + "\n##[endgroup]\n"; output != want {
+				t.Fatalf("got %q, want %q", output, want)
+			}
+		})
+	}
+}
+
 func TestOpenGroup(t *testing.T) {
 	// Reset groups stack
 	groups = make([]*Group, 0)

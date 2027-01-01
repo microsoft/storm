@@ -49,11 +49,11 @@ func PublishArtifact(folder string, name string, source string) error {
 // uploadArtifactInFolder produces the logging command to upload an artifact
 // inside of a folder to Azure DevOps.
 func uploadArtifactInFolder(folder string, name string, path string) {
-	fmt.Fprintf(realStdOut, "##vso[artifact.upload containerfolder=%s;artifactname=%s]%s\n", folder, name, path)
+	fmt.Fprintf(realStdOut, "##vso[artifact.upload containerfolder=%s;artifactname=%s]%s\n", escapeProperty(folder), escapeProperty(name), escapeData(path))
 }
 
 // uploadArtifact produces the logging command to upload an artifact to
 // Azure DevOps.
 func uploadArtifact(name string, path string) {
-	fmt.Fprintf(realStdOut, "##vso[artifact.upload artifactname=%s]%s\n", name, path)
+	fmt.Fprintf(realStdOut, "##vso[artifact.upload artifactname=%s]%s\n", escapeProperty(name), escapeData(path))
 }
