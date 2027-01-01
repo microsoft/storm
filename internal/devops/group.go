@@ -22,7 +22,7 @@ func OpenGroup(name string) *Group {
 }
 
 func logCreateGroup(name string) {
-	fmt.Fprintf(realStdOut, "##[group]%s\n", escapeData(name))
+	fmt.Fprintf(realStdOut, "##[group]%s\n", formatGroupHeading(name))
 }
 
 func logEndGroup() {
